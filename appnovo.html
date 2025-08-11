@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leitor de Texto Avançado</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #1c1e21;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px 0;
+        }
+
+        .container {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            width: 90%;
+            max-width: 800px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #1877f2;
+            margin-bottom: 20px;
+        }
+        
+        h2 {
+            font-size: 1rem;
+            color: #606770;
+            margin-bottom: 15px;
+            font-weight: normal;
+        }
+
+        textarea {
+            width: 100%;
+            height: 250px;
+            border: 1px solid #dddfe2;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 1rem;
+            margin-bottom: 20px;
+            box-sizing: border-box;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .controls label {
+            font-weight: bold;
+            color: #606770;
+        }
+
+        .controls select, .controls input[type="range"] {
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #dddfe2;
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #speed-label {
+            font-weight: bold;
+            color: #1877f2;
+            min-width: 40px;
+        }
+
+        .button-group button {
+            background-color: #1877f2;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            padding: 12px 25px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s, opacity 0.3s;
+            margin: 5px;
+        }
+
+        .button-group button:hover {
+            background-color: #166fe5;
+        }
+        
+        .button-group button:disabled {
+            background-color: #a0a0a0;
+            cursor: not-allowed;
+        }
+
+        #btn-pause, #btn-resume {
+            background-color: #f5a623; /* Laranja */
+        }
+        #btn-pause:hover, #btn-resume:hover {
+            background-color: #e4940f;
+        }
+        
+        #btn-cancel {
+            background-color: #d93025; /* Vermelho */
+        }
+        #btn-cancel:hover {
+            background-color: #c2251c;
+        }
+        
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Leitor de Texto Avançado</h1>
+        <h2>Cole o seu material, escolha a voz, ajuste a velocidade e bons estudos!</h2>
+        <textarea id="texto-para-ler" placeholder="Cole aqui o texto que deseja ouvir..."></textarea>
+        
+        <div class="controls">
+            <div>
+                <label for="voice-select">Voz:</label>
+                <select id="voice-select"></select>
+            </div>
+            <div class="speed-control">
+                <label for="rate">Velocidade:</label>
+                <input type="range" id="rate" min="0.5" max="2" value="1" step="0.1">
+                <span id="speed-label">1.0x</span>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button id="btn-play">Ouvir 🔊</button>
+            <button id="btn-pause" disabled>Pausar ⏸️</button>
+            <button id="btn-resume" disabled>Continuar ▶️</button>
+            <button id="btn-cancel" disabled>Cancelar ⏹️</button>
+        </div>
+    </div>
+
+    <script>
+        // --- JAVASCRIPT AVANÇADO ---
+
+        // Referências aos elementos do HTML
+        const textoParaLer = document.getElementById('texto-para-ler');
+        const voiceSelect = document.getElementById('voice-select');
+        const rateInput = document.getElementById('rate');
+        const speedLabel = document.getElementById('speed-label');
+        const btnPlay = document.getElementById('btn-play');
+        const btnPause = document.getElementById('btn-pause');
+        const btnResume = document.getElementById('btn-resume');
+        const btnCancel = document.getElementById('btn-cancel');
+
+        const synth = window.speechSynthesis;
+        let voices = [];
+        let utteranceQueue = [];
+        
+        // --- LÓGICA DE CONTROLO DE BOTÕES ---
+        function updateButtonState(isPlaying, isPaused) {
+            btnPlay.disabled = isPlaying;
+            btnPause.disabled = !isPlaying || isPaused;
+            btnResume.disabled = !isPaused;
+            btnCancel.disabled = !isPlaying && !isPaused;
+        }
+
+        // --- CARREGAMENTO DAS VOZES ---
+        function populateVoiceList() {
+            voices = synth.getVoices().filter(voice => voice.lang.startsWith('pt'));
+            voiceSelect.innerHTML = '';
+            voices.forEach(voice => {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                option.setAttribute('data-lang', voice.lang);
+                option.setAttribute('data-name', voice.name);
+                voiceSelect.appendChild(option);
+            });
+        }
+
+        populateVoiceList();
+        if (synth.onvoiceschanged !== undefined) {
+            synth.onvoiceschanged = populateVoiceList;
+        }
+        
+        // --- FUNÇÃO PRINCIPAL DE FALA ---
+        function speak() {
+            if (synth.speaking) {
+                console.error('Já está a falar.');
+                return;
+            }
+            const text = textoParaLer.value;
+            if (text.trim() === '') {
+                 alert('Por favor, insira algum texto para ler.');
+                 return;
+            }
+            
+            // Lógica para dividir o texto em pedaços menores (chunks)
+            const chunks = text.match(/[^.!?]+[.!?]*|[^.!?]+$/g) || [];
+            utteranceQueue = chunks.map(chunk => {
+                const utterance = new SpeechSynthesisUtterance(chunk.trim());
+                const selectedVoiceName = voiceSelect.selectedOptions[0].getAttribute('data-name');
+                const selectedVoice = voices.find(voice => voice.name === selectedVoiceName);
+                
+                utterance.voice = selectedVoice;
+                utterance.rate = parseFloat(rateInput.value);
+
+                utterance.onend = () => {
+                    playNextInQueue();
+                };
+                return utterance;
+            });
+
+            playNextInQueue();
+        }
+
+        function playNextInQueue() {
+            if (utteranceQueue.length > 0) {
+                const utterance = utteranceQueue.shift();
+                synth.speak(utterance);
+                updateButtonState(true, false);
+            } else {
+                updateButtonState(false, false); // Fim da fila
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        btnPlay.addEventListener('click', () => {
+            speak();
+        });
+
+        btnPause.addEventListener('click', () => {
+            if (synth.speaking) {
+                synth.pause();
+                updateButtonState(true, true);
+            }
+        });
+
+        btnResume.addEventListener('click', () => {
+            if (synth.paused) {
+                synth.resume();
+                updateButtonState(true, false);
+            }
+        });
+
+        btnCancel.addEventListener('click', () => {
+            if (synth.speaking || synth.paused) {
+                utteranceQueue = []; // Limpa a fila de próximos textos
+                synth.cancel();
+                updateButtonState(false, false);
+            }
+        });
+        
+        rateInput.addEventListener('input', () => {
+            speedLabel.textContent = `${parseFloat(rateInput.value).toFixed(1)}x`;
+        });
+        
+        // Garantir que o cancelamento ocorra se o utilizador fechar a página
+        window.addEventListener('beforeunload', () => {
+            if (synth.speaking || synth.paused) {
+                synth.cancel();
+            }
+        });
+        
+        // Estado inicial dos botões
+        updateButtonState(false, false);
+    </script>
+
+</body>
+</html>
